@@ -1,0 +1,30 @@
+name: ziarmal_ai
+description: "زیارمل AI — د هلمند پوهنتون محصلینو لپاره AI مرستندوی (Flutter)"
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  # Daily question counter stored on the phone.
+  shared_preferences: ^2.2.3
+  # Tappable contacts on the maker page (phone / WhatsApp / email).
+  url_launcher: ^6.3.0
+  # Calls the Supabase Edge Function (the AI key never lives in the app).
+  http: ^1.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
