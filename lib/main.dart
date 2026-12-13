@@ -236,6 +236,9 @@ class _ChatScreenState extends State<ChatScreen> {
       if (resp.statusCode == 200 && data is Map && data['answer'] != null) {
         answer = data['answer'].toString();
         await _bumpCount();
+      } else if (resp.statusCode == 429 ||
+          (data is Map && data['error'] == 'quota')) {
+        answer = 'د نن ورځي حد ختم سو، سبا بیا راشه';
       } else {
         answer = 'ځواب رانه غی — لږ وروسته بیا هڅه وکړه.';
       }
