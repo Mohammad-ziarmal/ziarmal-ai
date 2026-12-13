@@ -11,10 +11,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'theme.dart';
 import 'widgets.dart';
 import 'screens/maker.dart';
+import 'screens/auth.dart';
 
 const String _supabaseUrl = 'https://brjiwhxxifbgsbelqxqp.supabase.co';
 // Publishable anon key, injected at build time from GitHub Secrets
@@ -24,8 +26,15 @@ const int _dailyLimit = 13;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (_supabaseAnonKey.isNotEmpty) {
+    await Supabase.initialize(url: _supabaseUrl, anonKey: _supabaseAnonKey);
+  }
   runApp(const ZiarmalAiApp());
 }
+
+bool get _signedIn =>
+    _supabaseAnonKey.isNotEmpty &&
+    Supabase.instance.client.auth.currentSession != null;
 
 class ZiarmalAiApp extends StatelessWidget {
   const ZiarmalAiApp({super.key});
@@ -100,7 +109,9 @@ class SplashScreen extends StatelessWidget {
                 label: 'پیل کول',
                 onPressed: () {
                   Navigator.of(context).pushReplacement(
-                    MaterialPageRoute(builder: (_) => const ChatScreen()),
+                    MaterialPageRoute(
+                        builder: (_) =>
+                            _signedIn ? const ChatScreen() : const _Gate()),
                   );
                 },
               ),
@@ -122,6 +133,20 @@ class SplashScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _Gate extends StatefulWidget {
+  const _Gate();
+  @override
+  State<_Gate> createState() => _GateState();
+}
+
+class _GateState extends State<_Gate> {
+  @override
+  Widget build(BuildContext context) {
+    if (_signedIn) return const ChatScreen();
+    return AuthScreen(onSignedIn: () => setState(() {}));
   }
 }
 
@@ -207,7 +232,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final question = raw.trim();
     if (question.isEmpty || _waiting) return;
     if (_usedToday >= _dailyLimit) {
-      showMsg(context, 'د نن ورځي پوښتني ختمي سوې، سبا بیا راشه');
+      showMsg(context, 'د نن ورځي ۱۳ پوښتني دي ختمي سوې، سبا بیا راشه');
       return;
     }
     _input.clear();
@@ -225,7 +250,8 @@ class _ChatScreenState extends State<ChatScreen> {
             headers: {
               'Content-Type': 'application/json',
               if (_supabaseAnonKey.isNotEmpty) ...{
-                'Authorization': 'Bearer $_supabaseAnonKey',
+                'Authorization':
+                    'Bearer ${Supabase.instance.client.auth.currentSession?.accessToken ?? _supabaseAnonKey}',
                 'apikey': _supabaseAnonKey,
               },
             },
@@ -236,6 +262,12 @@ class _ChatScreenState extends State<ChatScreen> {
       if (resp.statusCode == 200 && data is Map && data['answer'] != null) {
         answer = data['answer'].toString();
         await _bumpCount();
+        if (data['remaining'] is num) {
+          _usedToday = _dailyLimit - (data['remaining'] as num).toInt();
+        }
+      } else if (data is Map && data['error'] == 'limit') {
+        _usedToday = _dailyLimit;
+        answer = 'د نن ورځي ۱۳ پوښتني دي ختمي سوې، سبا بیا راشه';
       } else if (resp.statusCode == 429 ||
           (data is Map && data['error'] == 'quota')) {
         answer = 'د نن ورځي حد ختم سو، سبا بیا راشه';
@@ -430,6 +462,18 @@ class _ChatScreenState extends State<ChatScreen> {
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const MakerScreen()),
             ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'وتل',
+            onPressed: () async {
+              await Supabase.instance.client.auth.signOut();
+              if (context.mounted) {
+                Navigator.of(context).pushReplacement(
+                  MaterialPageRoute(builder: (_) => const _Gate()),
+                );
+              }
+            },
           ),
         ],
       ),

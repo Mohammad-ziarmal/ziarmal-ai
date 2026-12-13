@@ -18,6 +18,8 @@ dependencies:
   url_launcher: ^6.3.0
   # Calls the Supabase Edge Function (the AI key never lives in the app).
   http: ^1.2.0
+  # Student accounts (Supabase Auth, same project as the library).
+  supabase_flutter: ^2.5.0
 
 dev_dependencies:
   flutter_test:

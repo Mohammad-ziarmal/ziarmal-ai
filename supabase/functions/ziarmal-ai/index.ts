@@ -72,6 +72,59 @@ async function cachePut(hash: string, question: string, answer: string) {
   } catch (_) { /* cache is best-effort */ }
 }
 
+
+// ---- اکونټ + ورځنی حد (۱۳/محصل) ----
+const DAILY_LIMIT = 13;
+
+async function verifyUser(req: Request): Promise<string | null> {
+  const url = Deno.env.get("SUPABASE_URL");
+  const anon = Deno.env.get("SUPABASE_ANON_KEY");
+  const auth = req.headers.get("Authorization") ?? "";
+  if (!url || !anon || !auth.startsWith("Bearer ")) return null;
+  try {
+    const r = await fetch(`${url}/auth/v1/user`, {
+      headers: { apikey: anon, Authorization: auth },
+    });
+    if (!r.ok) return null;
+    const user = await r.json();
+    return typeof user?.id === "string" ? user.id : null;
+  } catch (_) { return null; }
+}
+
+function kabulDay(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kabul", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+}
+
+async function usageCount(userId: string, day: string): Promise<number> {
+  const url = Deno.env.get("SUPABASE_URL");
+  const headers = cacheHeaders();
+  if (!url || !headers) return 0;
+  try {
+    const r = await fetch(
+      `${url}/rest/v1/ai_usage?user_id=eq.${userId}&day=eq.${day}&select=count`,
+      { headers });
+    if (!r.ok) return 0;
+    const rows = await r.json();
+    return rows?.[0]?.count ?? 0;
+  } catch (_) { return 0; }
+}
+
+async function usageIncrement(userId: string, day: string): Promise<number> {
+  const url = Deno.env.get("SUPABASE_URL");
+  const headers = cacheHeaders();
+  if (!url || !headers) return 0;
+  try {
+    const r = await fetch(`${url}/rest/v1/rpc/increment_ai_usage`, {
+      method: "POST", headers,
+      body: JSON.stringify({ p_user: userId, p_day: day }),
+    });
+    if (!r.ok) return 0;
+    return await r.json();
+  } catch (_) { return 0; }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -99,9 +152,19 @@ Deno.serve(async (req: Request) => {
     question = question.slice(0, 2000);
   }
 
+  const userId = await verifyUser(req);
+  if (!userId) return json({ error: "unauthorized" }, 401);
+  const day = kabulDay();
+  const used = await usageCount(userId, day);
+
   const hash = await hashQuestion(question);
   const cached = await cacheGet(hash);
-  if (cached) return json({ answer: cached, cached: true });
+  if (cached) {
+    // Cache hits do not count against the student's daily limit.
+    return json({ answer: cached, cached: true,
+      remaining: Math.max(0, DAILY_LIMIT - used) });
+  }
+  if (used >= DAILY_LIMIT) return json({ error: "limit" }, 429);
 
   try {
     const resp = await fetch(
@@ -136,7 +199,9 @@ Deno.serve(async (req: Request) => {
       return json({ error: "empty_answer" }, 502);
     }
     await cachePut(hash, question, answer);
-    return json({ answer });
+    const newCount = await usageIncrement(userId, day);
+    return json({ answer,
+      remaining: Math.max(0, DAILY_LIMIT - (newCount || used + 1)) });
   } catch (_) {
     return json({ error: "ai_unavailable" }, 502);
   }
