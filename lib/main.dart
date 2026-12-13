@@ -20,7 +20,7 @@ const String _supabaseUrl = 'https://brjiwhxxifbgsbelqxqp.supabase.co';
 // Publishable anon key, injected at build time from GitHub Secrets
 // (same pattern as the library app) — never committed in code.
 const String _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
-const int _dailyLimit = 10;
+const int _dailyLimit = 13;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
