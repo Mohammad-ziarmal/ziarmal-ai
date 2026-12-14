@@ -16,7 +16,7 @@ class WelcomeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 26, horizontal: 18),
+      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 18),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: [Color(0xFF16365E), Color(0xFF0A1A2F)],
@@ -50,7 +50,7 @@ class WelcomeCard extends StatelessWidget {
             ),
             child: ClipOval(
               child: Image.asset('assets/images/app-logo.png',
-                  width: 100, height: 100),
+                  width: 84, height: 84),
             ),
           ),
           const SizedBox(height: 14),
@@ -89,6 +89,7 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   bool _register = true;
   bool _busy = false;
+  bool _showPassword = false;
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
@@ -210,7 +211,7 @@ class _AuthScreenState extends State<AuthScreen> {
           if (mounted) {
             setState(() => _register = false);
             await _showDialog(
-                'ایمیل ته دي لینک ولېږل سو، هغه خلاص کړه بیا ننوځه');
+                'ایمیل ته دي لینک ولیږل سو، هغه خلاص کړه بیا ننوځه');
           }
           return;
         }
@@ -235,7 +236,7 @@ class _AuthScreenState extends State<AuthScreen> {
       } else if (m.contains('email not confirmed') ||
           m.contains('not confirmed')) {
         await _showDialog(
-            'ایمیل ته دي لینک ولېږل سو، هغه خلاص کړه بیا ننوځه');
+            'ایمیل ته دي لینک ولیږل سو، هغه خلاص کړه بیا ننوځه');
       } else if (m.contains('password')) {
         await _showDialog('پاسورډ سم نه دی — بل پاسورډ واچوه');
       } else {
@@ -249,17 +250,30 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Widget _field(TextEditingController c, String label, IconData icon,
-      {bool obscure = false, TextInputType? type}) {
+      {bool obscure = false, TextInputType? type, bool ltr = false}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: c,
-        obscureText: obscure,
+        obscureText: obscure && !_showPassword,
         keyboardType: type,
+        textDirection: ltr ? TextDirection.ltr : null,
+        textAlign: ltr ? TextAlign.left : TextAlign.start,
         style: const TextStyle(color: AppColors.textWhite, fontSize: 16),
         decoration: InputDecoration(
           labelText: label,
           prefixIcon: Icon(icon, color: AppColors.gold),
+          suffixIcon: obscure
+              ? IconButton(
+                  icon: Icon(
+                      _showPassword
+                          ? Icons.visibility_off
+                          : Icons.visibility,
+                      color: AppColors.gold),
+                  onPressed: () =>
+                      setState(() => _showPassword = !_showPassword),
+                )
+              : null,
         ),
       ),
     );
@@ -297,7 +311,7 @@ class _AuthScreenState extends State<AuthScreen> {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 48),
           children: [
             const WelcomeCard(),
             const SizedBox(height: 20),
@@ -328,8 +342,9 @@ class _AuthScreenState extends State<AuthScreen> {
                       _field(_department, 'څانګه (اختیاري)', Icons.book),
                     ],
                     _field(_email, 'ایمیل', Icons.email,
-                        type: TextInputType.emailAddress),
-                    _field(_password, 'پاسورډ', Icons.lock, obscure: true),
+                        type: TextInputType.emailAddress, ltr: true),
+                    _field(_password, 'پاسورډ', Icons.lock,
+                        obscure: true, ltr: true),
                     const SizedBox(height: 6),
                     GoldButton(
                       label: _busy

@@ -13,7 +13,12 @@ class MakerScreen extends StatelessWidget {
   const MakerScreen({super.key});
 
   Future<void> _open(BuildContext context, Uri uri) async {
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    var ok = false;
+    try {
+      ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      ok = false;
+    }
     if (!ok && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -225,7 +230,7 @@ class MakerScreen extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            'که غواړئ د خپل شرکت لپاره ډیجیټل سافټویر ولرئ، زه یې درته جوړوم:',
+            'که غواړي د خپل شرکت لپاره ډیجیټل سافټویر ولري، زه یي درته جوړوم:',
             style: TextStyle(
               fontSize: 15,
               color: AppColors.textWhite,
@@ -248,7 +253,7 @@ class MakerScreen extends StatelessWidget {
               ),
               _serviceCard(
                 icon: Icons.local_pharmacy,
-                name: 'د دواخانې لپاره',
+                name: 'د دواخاني لپاره',
                 color: const Color(0xFF29B6F6), // آسماني
               ),
               _serviceCard(

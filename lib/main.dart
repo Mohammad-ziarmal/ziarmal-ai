@@ -125,7 +125,7 @@ class SplashScreen extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               const Text(
-                'نسخه 1.0.0+2',
+                'نسخه \u20661.0.0\u2069',
                 style: TextStyle(color: AppColors.textMuted, fontSize: 13),
               ),
             ],
@@ -173,7 +173,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   static const List<String> _starters = [
     'د حجروي غشا جوړښت او وظیفي په لنډ ډول تشریح کړه.',
-    'فوتوسنتېز څه شی دی او په کومو برخو کي ترسره کېږي؟',
+    'فوتوسنتېز څه شی دی او په کومو برخو کي ترسره کیږي؟',
     'هایبریدایزیشن څه شی دی؟ د sp3 مثال ورکړه.',
     'احساس او ادراک څه فرق لري؟',
   ];
@@ -232,7 +232,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final question = raw.trim();
     if (question.isEmpty || _waiting) return;
     if (_usedToday >= _dailyLimit) {
-      showMsg(context, 'د نن ورځي ۱۳ پوښتني دي ختمي سوې، سبا بیا راشه');
+      showMsg(context, 'د نن ورځي ۱۳ پوښتني دي ختمي سوي، سبا بیا راشه');
       return;
     }
     _input.clear();
@@ -258,7 +258,12 @@ class _ChatScreenState extends State<ChatScreen> {
             body: jsonEncode({'question': question}),
           )
           .timeout(const Duration(seconds: 60));
-      final data = jsonDecode(utf8.decode(resp.bodyBytes));
+      dynamic data;
+      try {
+        data = jsonDecode(utf8.decode(resp.bodyBytes));
+      } catch (_) {
+        data = null;
+      }
       if (resp.statusCode == 200 && data is Map && data['answer'] != null) {
         answer = data['answer'].toString();
         await _bumpCount();
@@ -267,10 +272,15 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       } else if (data is Map && data['error'] == 'limit') {
         _usedToday = _dailyLimit;
-        answer = 'د نن ورځي ۱۳ پوښتني دي ختمي سوې، سبا بیا راشه';
+        answer = 'د نن ورځي ۱۳ پوښتني دي ختمي سوي، سبا بیا راشه';
       } else if (resp.statusCode == 429 ||
           (data is Map && data['error'] == 'quota')) {
         answer = 'د نن ورځي حد ختم سو، سبا بیا راشه';
+      } else if (resp.statusCode == 404 ||
+          (data is Map && data['error'] == 'server_not_configured')) {
+        answer = 'سرور لا تیار نه دی — لږ وروسته بیا هڅه وکړه.';
+      } else if (resp.statusCode == 401) {
+        answer = 'اکونټ دي ختم سوی دی — ووځه او بیا ننوځه.';
       } else {
         answer = 'ځواب رانه غی — لږ وروسته بیا هڅه وکړه.';
       }
@@ -454,7 +464,11 @@ class _ChatScreenState extends State<ChatScreen> {
           IconButton(
             icon: const Icon(Icons.delete_outline),
             tooltip: 'چټ پاک کړه',
-            onPressed: () => setState(() => _messages.clear()),
+            onPressed: () {
+              if (_messages.isEmpty) return;
+              setState(() => _messages.clear());
+              showMsg(context, 'چټ پاک سو');
+            },
           ),
           IconButton(
             icon: const Icon(Icons.person),
@@ -467,7 +481,12 @@ class _ChatScreenState extends State<ChatScreen> {
             icon: const Icon(Icons.logout),
             tooltip: 'وتل',
             onPressed: () async {
-              await Supabase.instance.client.auth.signOut();
+              final ok = await confirmDialog(
+                  context, 'وتل', 'له اکونټه ووځي؟');
+              if (!ok) return;
+              try {
+                await Supabase.instance.client.auth.signOut();
+              } catch (_) {}
               if (context.mounted) {
                 Navigator.of(context).pushReplacement(
                   MaterialPageRoute(builder: (_) => const _Gate()),

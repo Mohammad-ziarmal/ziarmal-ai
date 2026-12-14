@@ -184,7 +184,7 @@ Future<bool> confirmDialog(
         ),
         ElevatedButton(
           onPressed: () => Navigator.of(ctx).pop(true),
-          child: const Text('هو، لرې یې کړه'),
+          child: const Text('هو، پاک يي کړه'),
         ),
       ],
     ),

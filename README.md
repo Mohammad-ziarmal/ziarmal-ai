@@ -4,9 +4,9 @@
 
 - Flutter، پښتو RTL، تیاره نیلي + طلایي ډیزاین.
 - یوه ساده چټ پاڼه: پوښتنه ولیکه، ځواب واخله.
-- هره وسیله په ورځ کي ۱۳ پوښتني (په ټیلیفون کي شمېرل کېږي).
+- هر محصل اکونټ جوړوي؛ هر اکونټ په ورځ کي ۱۳ پوښتني (په سرور کي شمېرل کیږي).
 - د AI کیلي په اپ کي **نشته**: اپ د Supabase Edge Function
-  `ziarmal-ai` ته پوښتنه لېږي؛ کیلي یوازي په Supabase Secrets کي ده.
+  `ziarmal-ai` ته پوښتنه لیږي؛ کیلي یوازي په Supabase Secrets کي ده.
   سرور چالانول: `supabase/functions/ziarmal-ai/README.md` وګوره.
 - وروستۍ نسخه له یوه لینک څخه:
   https://github.com/Mohammad-ziarmal/ziarmal-ai/releases/tag/latest
