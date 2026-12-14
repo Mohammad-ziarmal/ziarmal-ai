@@ -125,7 +125,7 @@ class SplashScreen extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               const Text(
-                'نسخه 1.0.0+1',
+                'نسخه 1.0.0+2',
                 style: TextStyle(color: AppColors.textMuted, fontSize: 13),
               ),
             ],

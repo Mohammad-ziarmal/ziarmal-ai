@@ -1,6 +1,7 @@
 // اکونټ — هر محصل باید اکونټ جوړ کړي.
 // Supabase Auth (هماغه پروجیکټ لکه کتابتون). انټرنیټ لازم دی.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -114,78 +115,134 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  void _switchMode(bool register) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _register = register;
+      _busy = false;
+    });
+  }
+
+  Future<void> _showDialog(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Text(message,
+            style: const TextStyle(fontSize: 17, height: 1.7)),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('سمه ده'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _submit() async {
+    if (_busy) return;
     final email = _email.text.trim();
     final password = _password.text;
     if (_register && _name.text.trim().isEmpty) {
-      showMsg(context, 'نوم ولیکه');
+      await _showDialog('نوم ولیکه');
       return;
     }
     if (!email.contains('@')) {
-      showMsg(context, 'سم ایمیل ولیکه');
+      await _showDialog('سم ایمیل ولیکه');
       return;
     }
     if (password.length < 6) {
-      showMsg(context, 'پاسورډ لږ تر لږه ۶ توري وي');
+      await _showDialog('پاسورډ لږ تر لږه ۶ توري وي');
       return;
     }
-    if (!await _online()) {
-      if (mounted) showMsg(context, 'انټرنیټ نشته — انټرنیټ چالان کړه');
-      return;
-    }
+    FocusScope.of(context).unfocus();
     setState(() => _busy = true);
     try {
+      if (!await _online()) {
+        await _showDialog('انټرنیټ نشته — انټرنیټ چالان کړه');
+        return;
+      }
       final auth = Supabase.instance.client.auth;
       if (_register) {
-        final res = await auth.signUp(
-          email: email,
-          password: password,
-          data: {
-            'full_name': _name.text.trim(),
-            'faculty': _faculty.text.trim(),
-            'department': _department.text.trim(),
-          },
-        );
+        final res = await auth
+            .signUp(
+              email: email,
+              password: password,
+              data: {
+                'full_name': _name.text.trim(),
+                'faculty': _faculty.text.trim(),
+                'department': _department.text.trim(),
+              },
+            )
+            .timeout(const Duration(seconds: 20));
         final user = res.user;
-        if (user != null) {
+        // Supabase with email confirmation ON returns a fake user with
+        // EMPTY identities when the email already exists — that was
+        // Mohammad's case (his admin email). Detect it explicitly.
+        final identities = user?.identities;
+        if (user != null &&
+            res.session == null &&
+            (identities == null || identities.isEmpty)) {
+          if (mounted) {
+            setState(() => _register = false);
+            await _showDialog('دا ایمیل مخکي شته — ننوځه ووهه');
+          }
+          return;
+        }
+        if (user != null && res.session != null) {
           try {
-            await Supabase.instance.client.from('ai_students').upsert({
-              'id': user.id,
-              'full_name': _name.text.trim(),
-              'email': email,
-              'faculty': _faculty.text.trim(),
-              'department': _department.text.trim(),
-            });
+            await Supabase.instance.client
+                .from('ai_students')
+                .upsert({
+                  'id': user.id,
+                  'full_name': _name.text.trim(),
+                  'email': email,
+                  'faculty': _faculty.text.trim(),
+                  'department': _department.text.trim(),
+                })
+                .timeout(const Duration(seconds: 10));
           } catch (_) {
             // Profile table may not exist yet; metadata already saved.
           }
         }
         if (res.session == null) {
-          // Email confirmation is on: account made, must confirm/sign in.
           if (mounted) {
-            showMsg(context,
-                'اکونټ جوړ سو — ایمیل دي وګوره، بیا «ننوځه» ووهه');
             setState(() => _register = false);
+            await _showDialog(
+                'ایمیل ته دي لینک ولېږل سو، هغه خلاص کړه بیا ننوځه');
           }
           return;
         }
       } else {
-        await auth.signInWithPassword(email: email, password: password);
+        await auth
+            .signInWithPassword(email: email, password: password)
+            .timeout(const Duration(seconds: 20));
       }
       if (mounted) widget.onSignedIn();
+    } on TimeoutException {
+      await _showDialog('وخت ختم سو — انټرنیټ وګوره او بیا هڅه وکړه');
     } on AuthException catch (e) {
-      if (mounted) {
-        final m = e.message.toLowerCase();
-        showMsg(
-            context,
-            m.contains('already registered') || m.contains('already exists')
-                ? 'دا ایمیل مخکي ثبت دی — «ننوځه» ووهه'
-                : m.contains('invalid login')
-                    ? 'ایمیل یا پاسورډ غلط دی'
-                    : 'ستونزه راغله — بیا هڅه وکړه');
+      final m = e.message.toLowerCase();
+      if (m.contains('already registered') ||
+          m.contains('already exists') ||
+          m.contains('user already')) {
+        if (mounted) setState(() => _register = false);
+        await _showDialog('دا ایمیل مخکي شته — ننوځه ووهه');
+      } else if (m.contains('invalid login') ||
+          m.contains('invalid credentials')) {
+        await _showDialog('ایمیل یا پاسورډ غلط دی');
+      } else if (m.contains('email not confirmed') ||
+          m.contains('not confirmed')) {
+        await _showDialog(
+            'ایمیل ته دي لینک ولېږل سو، هغه خلاص کړه بیا ننوځه');
+      } else if (m.contains('password')) {
+        await _showDialog('پاسورډ سم نه دی — بل پاسورډ واچوه');
+      } else {
+        await _showDialog('ستونزه راغله — بیا هڅه وکړه');
       }
     } catch (_) {
-      if (mounted) showMsg(context, 'انټرنیټ نشته — انټرنیټ چالان کړه');
+      await _showDialog('انټرنیټ نشته — انټرنیټ چالان کړه');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -208,6 +265,33 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
+  Widget _modeTab(String label, bool register) {
+    final selected = _register == register;
+    return Material(
+      color: selected ? AppColors.gold : Colors.transparent,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _switchMode(register),
+        child: Container(
+          height: 56,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: selected ? AppColors.gold : AppColors.gold,
+                width: 1.4),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: selected ? AppColors.onGold : AppColors.gold)),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -217,44 +301,20 @@ class _AuthScreenState extends State<AuthScreen> {
           children: [
             const WelcomeCard(),
             const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: _register
-                      ? GoldButton(
-                          label: 'اکونټ جوړ کړه',
-                          onPressed: () => setState(() => _register = true))
-                      : OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.gold,
-                            side: const BorderSide(color: AppColors.gold),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14)),
-                          ),
-                          onPressed: () => setState(() => _register = true),
-                          child: const Text('اکونټ جوړ کړه'),
-                        ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: !_register
-                      ? GoldButton(
-                          label: 'ننوځه',
-                          onPressed: () => setState(() => _register = false))
-                      : OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.gold,
-                            side: const BorderSide(color: AppColors.gold),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14)),
-                          ),
-                          onPressed: () => setState(() => _register = false),
-                          child: const Text('ننوځه'),
-                        ),
-                ),
-              ],
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: AppColors.card,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.cardBorder),
+              ),
+              child: Row(
+                children: [
+                  Expanded(child: _modeTab('اکونټ جوړ کړه', true)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _modeTab('ننوځه', false)),
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             Card(
